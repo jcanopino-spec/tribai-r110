@@ -51,6 +51,9 @@ export function DeclaracionEditor({
   valoresIniciales,
   tarifaRegimen,
   impuestoNetoAnterior,
+  saldoFavorAnterior,
+  anticipoLiquidadoAnterior,
+  anticipoPuntosAdicionalesAnterior,
   aniosDeclarando,
   presentacion,
   calculaSancionExtemporaneidad,
@@ -88,6 +91,9 @@ export function DeclaracionEditor({
   valoresIniciales: Valor[];
   tarifaRegimen: number | null;
   impuestoNetoAnterior: number;
+  saldoFavorAnterior: number;
+  anticipoLiquidadoAnterior: number;
+  anticipoPuntosAdicionalesAnterior: number;
   aniosDeclarando: AniosDeclarando;
   presentacion: { estado: "no_presentada" | "oportuna" | "extemporanea"; mesesExtemporanea?: number };
   calculaSancionExtemporaneidad: boolean;
@@ -156,6 +162,9 @@ export function DeclaracionEditor({
     return computarRenglones(base, {
       tarifaRegimen: tarifaRegimen ?? undefined,
       impuestoNetoAnterior,
+      saldoFavorAnterior,
+      anticipoLiquidadoAnterior,
+      anticipoPuntosAdicionalesAnterior,
       aniosDeclarando,
       presentacion,
       calculaSancionExtemporaneidad,
@@ -189,6 +198,9 @@ export function DeclaracionEditor({
     valores,
     tarifaRegimen,
     impuestoNetoAnterior,
+    saldoFavorAnterior,
+    anticipoLiquidadoAnterior,
+    anticipoPuntosAdicionalesAnterior,
     aniosDeclarando,
     presentacion,
     calculaSancionExtemporaneidad,

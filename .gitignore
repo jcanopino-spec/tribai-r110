@@ -45,3 +45,4 @@ data/extracted/*_raw.json
 next-env.d.ts
 supabase/.temp/
 data/output/
+scripts/__pycache__/

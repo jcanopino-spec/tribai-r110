@@ -130,6 +130,9 @@ export default async function ImprimirDeclaracionPage({
     ...anexosCtx,
     tarifaRegimen: tarifaRegimen ?? undefined,
     impuestoNetoAnterior: Number(declaracion.impuesto_neto_anterior ?? 0),
+    saldoFavorAnterior: Number(declaracion.saldo_favor_anterior ?? 0),
+    anticipoLiquidadoAnterior: Number(declaracion.anticipo_para_actual ?? 0),
+    anticipoPuntosAdicionalesAnterior: Number(declaracion.anticipo_puntos_adicionales ?? 0),
     aniosDeclarando: declaracion.anios_declarando as
       | "primero"
       | "segundo"

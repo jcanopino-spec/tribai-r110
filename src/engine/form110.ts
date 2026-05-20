@@ -74,6 +74,12 @@ export type ComputeContext = {
   tarifaRegimen?: number;
   /** Impuesto neto de renta del año gravable anterior (entrada del usuario). */
   impuestoNetoAnterior?: number;
+  /** Saldo a favor de la declaración anterior (R114 del AG anterior) → R104 actual. */
+  saldoFavorAnterior?: number;
+  /** Anticipo liquidado en la declaración anterior (R108 del AG anterior) → R103 actual. */
+  anticipoLiquidadoAnterior?: number;
+  /** Anticipo puntos adicionales declarado en el AG anterior (R110 anterior) → R109 actual. */
+  anticipoPuntosAdicionalesAnterior?: number;
   /** Años que la empresa lleva declarando, define la tarifa del anticipo. */
   aniosDeclarando?: "primero" | "segundo" | "tercero_o_mas";
   /** Estado de presentación calculado en engine/vencimientos.ts */
@@ -492,6 +498,29 @@ export function computarRenglones(
     }
   } else if (!v.has(108)) {
     v.set(108, 0);
+  }
+
+  // R103/R104/R109 vienen de la declaración del AG anterior (tab "Año
+  // anterior" de configuración). Si el usuario los sobrescribió manualmente
+  // en form110_valores, respetamos esa edición; sino, los inyectamos desde
+  // ctx para que el cuadre 113/114 los considere.
+  if (
+    typeof ctx.anticipoLiquidadoAnterior === "number" &&
+    (!v.has(103) || get(103) === 0)
+  ) {
+    v.set(103, ctx.anticipoLiquidadoAnterior);
+  }
+  if (
+    typeof ctx.saldoFavorAnterior === "number" &&
+    (!v.has(104) || get(104) === 0)
+  ) {
+    v.set(104, ctx.saldoFavorAnterior);
+  }
+  if (
+    typeof ctx.anticipoPuntosAdicionalesAnterior === "number" &&
+    (!v.has(109) || get(109) === 0)
+  ) {
+    v.set(109, ctx.anticipoPuntosAdicionalesAnterior);
   }
 
   // 111 = Saldo a pagar por impuesto

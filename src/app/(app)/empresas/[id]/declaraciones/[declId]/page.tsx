@@ -185,6 +185,9 @@ export default async function DeclaracionEditorPage({
           tarifaRegimen={tarifaRegimen}
           regimenCodigo={regimenCodigo ?? null}
           impuestoNetoAnterior={Number(declaracion.impuesto_neto_anterior ?? 0)}
+          saldoFavorAnterior={Number(declaracion.saldo_favor_anterior ?? 0)}
+          anticipoLiquidadoAnterior={Number(declaracion.anticipo_para_actual ?? 0)}
+          anticipoPuntosAdicionalesAnterior={Number(declaracion.anticipo_puntos_adicionales ?? 0)}
           aniosDeclarando={
             (declaracion.anios_declarando ?? "tercero_o_mas") as
               | "primero"
@@ -245,6 +248,9 @@ async function Workspace({
   tarifaRegimen,
   regimenCodigo,
   impuestoNetoAnterior,
+  saldoFavorAnterior,
+  anticipoLiquidadoAnterior,
+  anticipoPuntosAdicionalesAnterior,
   aniosDeclarando,
   presentacion,
   calculaSancionExtemporaneidad,
@@ -283,6 +289,9 @@ async function Workspace({
   tarifaRegimen: number | null;
   regimenCodigo: string | null;
   impuestoNetoAnterior: number;
+  saldoFavorAnterior: number;
+  anticipoLiquidadoAnterior: number;
+  anticipoPuntosAdicionalesAnterior: number;
   aniosDeclarando: "primero" | "segundo" | "tercero_o_mas";
   presentacion: { estado: "no_presentada" | "oportuna" | "extemporanea"; mesesExtemporanea?: number };
   calculaSancionExtemporaneidad: boolean;
@@ -469,6 +478,9 @@ async function Workspace({
             }))}
             tarifaRegimen={tarifaRegimen}
             impuestoNetoAnterior={impuestoNetoAnterior}
+            saldoFavorAnterior={saldoFavorAnterior}
+            anticipoLiquidadoAnterior={anticipoLiquidadoAnterior}
+            anticipoPuntosAdicionalesAnterior={anticipoPuntosAdicionalesAnterior}
             aniosDeclarando={aniosDeclarando}
             presentacion={presentacion}
             calculaSancionExtemporaneidad={calculaSancionExtemporaneidad}
