@@ -24,6 +24,7 @@ type Item = {
   descripcion: string;
   normatividad: string | null;
   valor_fiscal: number;
+  sujeto_tope_10pct: boolean | null;
 };
 
 export function RentasExentasList({
@@ -72,6 +73,7 @@ function Row({ item, declId, empresaId }: { item: Item; declId: string; empresaI
   const [valor, setValor] = useState(
     item.valor_fiscal ? FMT.format(item.valor_fiscal) : "",
   );
+  const [sujetoTope, setSujetoTope] = useState<boolean>(item.sujeto_tope_10pct ?? true);
 
   if (editing) {
     return (
@@ -89,6 +91,14 @@ function Row({ item, declId, empresaId }: { item: Item; declId: string; empresaI
             placeholder="Norma (Art. 235-2 E.T.)"
             className="mt-1 text-xs"
           />
+          <label className="mt-1 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+            <input
+              type="checkbox"
+              checked={sujetoTope}
+              onChange={(e) => setSujetoTope(e.target.checked)}
+            />
+            <span>Sujeta al tope 10% (Art. 235-2 par. 5)</span>
+          </label>
         </td>
         <td className="px-3 py-2">
           <Input
@@ -109,6 +119,7 @@ function Row({ item, declId, empresaId }: { item: Item; declId: string; empresaI
                     descripcion,
                     normatividad: normatividad || null,
                     valor_fiscal: parseNum(valor),
+                    sujeto_tope_10pct: sujetoTope,
                   });
                   setEditing(false);
                   router.refresh();
@@ -136,6 +147,7 @@ function Row({ item, declId, empresaId }: { item: Item; declId: string; empresaI
     );
   }
 
+  const sujetoActual = item.sujeto_tope_10pct ?? true;
   return (
     <tr className="border-t border-border">
       <td className="px-3 py-2">
@@ -143,6 +155,9 @@ function Row({ item, declId, empresaId }: { item: Item; declId: string; empresaI
         {item.normatividad ? (
           <p className="text-xs text-muted-foreground">{item.normatividad}</p>
         ) : null}
+        <p className="mt-0.5 text-[10px] font-mono uppercase tracking-[0.05em] text-muted-foreground">
+          {sujetoActual ? "· tope 10% RL" : "· sin tope"}
+        </p>
       </td>
       <td className="px-3 py-2 text-right font-mono">{FMT.format(item.valor_fiscal)}</td>
       <td className="px-3 py-2 text-right">

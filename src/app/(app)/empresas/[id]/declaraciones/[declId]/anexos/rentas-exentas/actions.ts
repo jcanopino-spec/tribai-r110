@@ -25,6 +25,10 @@ export async function addRentaExentaAction(
   const descripcion = String(form.get("descripcion") ?? "").trim();
   const normatividad = String(form.get("normatividad") ?? "").trim() || null;
   const valor_fiscal = parseNumeric(String(form.get("valor_fiscal") ?? ""));
+  // Toggle del tope 10% Art. 235-2 par. 5. Checkbox marcado → con tope.
+  // Si el checkbox no llega en el FormData (HTML omite checkbox off), el
+  // usuario lo desmarcó intencionalmente → sin tope.
+  const sujeto_tope_10pct = form.get("sujeto_tope_10pct") != null;
 
   if (!descripcion) return { error: "Escribe la descripción.", ok: false };
   if (valor_fiscal <= 0) return { error: "El valor debe ser mayor a cero.", ok: false };
@@ -34,6 +38,7 @@ export async function addRentaExentaAction(
     descripcion,
     normatividad,
     valor_fiscal,
+    sujeto_tope_10pct,
   });
   if (error) return { error: error.message, ok: false };
 
@@ -59,6 +64,7 @@ export async function updateRentaExentaAction(
     descripcion: string;
     normatividad: string | null;
     valor_fiscal: number;
+    sujeto_tope_10pct: boolean;
   },
 ) {
   const supabase = await createClient();
@@ -68,6 +74,7 @@ export async function updateRentaExentaAction(
       descripcion: data.descripcion.trim(),
       normatividad: data.normatividad?.trim() || null,
       valor_fiscal: data.valor_fiscal,
+      sujeto_tope_10pct: data.sujeto_tope_10pct,
     })
     .eq("id", id);
   if (error) throw new Error(error.message);

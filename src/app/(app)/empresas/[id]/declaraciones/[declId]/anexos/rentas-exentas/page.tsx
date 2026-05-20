@@ -25,7 +25,7 @@ export default async function RentasExentasPage({
 
   const { data: items } = await supabase
     .from("anexo_rentas_exentas")
-    .select("id, descripcion, normatividad, valor_fiscal, created_at")
+    .select("id, descripcion, normatividad, valor_fiscal, sujeto_tope_10pct, created_at")
     .eq("declaracion_id", declId)
     .order("created_at");
 
