@@ -5,7 +5,27 @@ import { createClient } from "@/lib/supabase/server";
 import type { State, Periodicidad } from "./consts";
 
 function parseN(s: string | FormDataEntryValue | null): number {
-  const cleaned = String(s ?? "").replace(/[^0-9.\-]/g, "");
+  // El form usa formato es-CO ("1.234.567") con punto como separador de
+  // miles. Para parsear:
+  //   1) quitar todo lo no numérico, dejando "." y "," y "-"
+  //   2) determinar el decimal por el último signo
+  //   3) limpiar separadores de miles
+  let cleaned = String(s ?? "").replace(/[^0-9.,\-]/g, "");
+  if (!cleaned) return 0;
+  const lastDot = cleaned.lastIndexOf(".");
+  const lastComma = cleaned.lastIndexOf(",");
+  if (lastDot !== -1 && lastComma !== -1) {
+    // El último signo manda como decimal
+    if (lastComma > lastDot) cleaned = cleaned.replace(/\./g, "").replace(",", ".");
+    else cleaned = cleaned.replace(/,/g, "");
+  } else if (lastComma !== -1) {
+    // Solo comas → asumimos coma decimal (es-CO con decimales)
+    cleaned = cleaned.replace(/\./g, "").replace(",", ".");
+  } else if (lastDot !== -1) {
+    // Solo puntos → son separadores de miles (es-CO sin decimales) ·
+    // el form usa Intl.NumberFormat es-CO con maximumFractionDigits=0
+    cleaned = cleaned.replace(/\./g, "");
+  }
   const n = Number(cleaned);
   return Number.isFinite(n) ? n : 0;
 }
