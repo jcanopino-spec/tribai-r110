@@ -356,13 +356,17 @@ function addPortada(wb: ExcelJS.Workbook, d: PapelTrabajoRFData) {
   ws.getCell("B15").style = stySection();
   ws.getRow(15).height = 22;
 
+  const r110Row = (num: number): number => {
+    const idx = (d.renglones ?? []).findIndex((r) => r.numero === num);
+    return idx >= 0 ? 6 + idx : 6;
+  };
   const kpis: [string, string][] = [
-    ["Patrimonio líquido fiscal (F-110 R46)", `='${SHEET.FORM110}'!E48`],
-    ["Total ingresos brutos (F-110 R56)", `='${SHEET.FORM110}'!E58`],
-    ["Renta líquida gravable (F-110 R79)", `='${SHEET.FORM110}'!E81`],
-    ["Impuesto a cargo (F-110 R99)", `='${SHEET.FORM110}'!E101`],
-    ["Saldo a pagar (F-110 R113)", `='${SHEET.FORM110}'!E115`],
-    ["Saldo a favor (F-110 R114)", `='${SHEET.FORM110}'!E116`],
+    ["Patrimonio líquido fiscal (F-110 R46)", `='${SHEET.FORM110}'!D${r110Row(46)}`],
+    ["Total ingresos brutos (F-110 R58)", `='${SHEET.FORM110}'!D${r110Row(58)}`],
+    ["Renta líquida gravable (F-110 R79)", `='${SHEET.FORM110}'!D${r110Row(79)}`],
+    ["Impuesto a cargo (F-110 R99)", `='${SHEET.FORM110}'!D${r110Row(99)}`],
+    ["Saldo a pagar (F-110 R113)", `='${SHEET.FORM110}'!D${r110Row(113)}`],
+    ["Saldo a favor (F-110 R114)", `='${SHEET.FORM110}'!D${r110Row(114)}`],
   ];
   kpis.forEach((r, i) => {
     const ri = 16 + i;
@@ -1109,33 +1113,60 @@ function addH5Ingresos(wb: ExcelJS.Workbook, d: PapelTrabajoRFData) {
     properties: { tabColor: { argb: DIAN_BLUE } },
     views: [{ showGridLines: false }],
   });
-  ws.columns = [{ width: 3 }, { width: 50 }, { width: 18 }, { width: 18 }, { width: 18 }, { width: 3 }];
+  ws.columns = [
+    { width: 3 }, { width: 8 }, { width: 50 },
+    { width: 18 }, { width: 18 }, { width: 18 }, { width: 18 }, { width: 3 },
+  ];
 
-  ws.mergeCells("B2:E2");
-  ws.getCell("B2").value = "F-2516 H5 · INGRESOS Y FACTURACIÓN";
+  ws.mergeCells("B2:G2");
+  ws.getCell("B2").value = "F-2516 H5 · INGRESOS Y FACTURACIÓN · contable, fiscal y facturado";
   ws.getCell("B2").style = styBannerDIAN();
   ws.getRow(2).height = 28;
 
-  const conceptos = [
-    "Venta de bienes",
-    "Prestación de servicios",
-    "Otros ingresos",
-    "Ingresos por cuenta de terceros",
-    "Ajustes a lo facturado",
-  ];
-  ws.getCell("B5").value = "CONCEPTO"; ws.getCell("B5").style = styColHeader();
-  ws.getCell("C5").value = "FACTURADO"; ws.getCell("C5").style = styColHeader();
-  ws.getCell("D5").value = "FISCAL H3"; ws.getCell("D5").style = styColHeader();
-  ws.getCell("E5").value = "DIFERENCIA"; ws.getCell("E5").style = styColHeader();
+  ws.mergeCells("B3:G3");
+  ws.getCell("B3").value = "Cada renglón referencia el ID equivalente en H3 (Val1 contable y Val5 fiscal). Columna Facturado es input manual desde la facturación electrónica.";
+  ws.getCell("B3").style = stySubBanner();
+
+  const hdrs = ["NUM", "Concepto", "Contable (H3 D)", "Fiscal (H3 H)", "Facturado", "Δ Fact − Fiscal"];
+  hdrs.forEach((h, i) => {
+    const c = String.fromCharCode("B".charCodeAt(0) + i);
+    ws.getCell(`${c}5`).value = h; ws.getCell(`${c}5`).style = styColHeader();
+  });
   ws.getRow(5).height = 28;
+
+  // Mapeo de cada concepto a su ID en el catálogo H3
+  const h3Row = (idTarget: number): number => {
+    const idx = d.h3Catalogo.findIndex((r) => r.id === idTarget);
+    return idx >= 0 ? 6 + idx : 6;
+  };
+
+  const conceptos: { num: number; nombre: string; h3Id: number }[] = [
+    { num: 13, nombre: "Venta de bienes", h3Id: 13 },
+    { num: 19, nombre: "Prestación de servicios", h3Id: 19 },
+    { num: 25, nombre: "Servicios de construcción", h3Id: 25 },
+    { num: 26, nombre: "Acuerdos de concesión de servicios", h3Id: 26 },
+    { num: 27, nombre: "Arrendamientos operativos", h3Id: 27 },
+    { num: 28, nombre: "Regalías", h3Id: 28 },
+    { num: 29, nombre: "Comisiones (relaciones de agencia)", h3Id: 29 },
+    { num: 123, nombre: "TOTAL INGRESOS (H3 id 123)", h3Id: 123 },
+  ];
 
   conceptos.forEach((c, i) => {
     const ri = 6 + i;
-    ws.getCell(`B${ri}`).value = c; ws.getCell(`B${ri}`).style = styLabel();
-    ws.getCell(`C${ri}`).value = 0; ws.getCell(`C${ri}`).style = styMoneyInput();
-    ws.getCell(`D${ri}`).value = 0; ws.getCell(`D${ri}`).style = styMoneyInput();
-    ws.getCell(`E${ri}`).value = { formula: `C${ri}-D${ri}` } as ExcelJS.CellFormulaValue;
-    ws.getCell(`E${ri}`).style = styMoneyTotal();
+    const h3 = h3Row(c.h3Id);
+    ws.getCell(`B${ri}`).value = String(c.num); ws.getCell(`B${ri}`).style = styRenglon();
+    ws.getCell(`C${ri}`).value = c.nombre; ws.getCell(`C${ri}`).style = styLabel();
+    // Contable desde H3 col D
+    ws.getCell(`D${ri}`).value = { formula: `'${SHEET.H3}'!D${h3}` } as ExcelJS.CellFormulaValue;
+    ws.getCell(`D${ri}`).style = styMoney();
+    // Fiscal desde H3 col H
+    ws.getCell(`E${ri}`).value = { formula: `'${SHEET.H3}'!H${h3}` } as ExcelJS.CellFormulaValue;
+    ws.getCell(`E${ri}`).style = styMoney();
+    // Facturado · input usuario (default 0)
+    ws.getCell(`F${ri}`).value = 0; ws.getCell(`F${ri}`).style = styMoneyInput();
+    // Diferencia
+    ws.getCell(`G${ri}`).value = { formula: `F${ri}-E${ri}` } as ExcelJS.CellFormulaValue;
+    ws.getCell(`G${ri}`).style = styMoneyTotal();
   });
 }
 
@@ -1148,48 +1179,87 @@ function addH6ActivosFijos(wb: ExcelJS.Workbook, d: PapelTrabajoRFData) {
     views: [{ showGridLines: false }],
   });
   ws.columns = [
-    { width: 3 }, { width: 32 }, { width: 16 }, { width: 16 }, { width: 16 },
-    { width: 16 }, { width: 16 }, { width: 16 }, { width: 3 },
+    { width: 3 }, { width: 32 }, { width: 12 }, { width: 18 }, { width: 14 },
+    { width: 14 }, { width: 18 }, { width: 18 }, { width: 18 }, { width: 3 },
   ];
 
-  ws.mergeCells("B2:H2");
-  ws.getCell("B2").value = "F-2516 H6 · ACTIVOS FIJOS · DEPRECIACIÓN FISCAL";
+  ws.mergeCells("B2:I2");
+  ws.getCell("B2").value = "F-2516 H6 · ACTIVOS FIJOS · costo contable + depreciación acumulada (live desde Balance)";
   ws.getCell("B2").style = styBannerDIAN();
   ws.getRow(2).height = 28;
 
-  ws.getCell("B5").value = "CATEGORÍA"; ws.getCell("B5").style = styColHeader();
-  ws.getCell("C5").value = "COSTO INICIAL"; ws.getCell("C5").style = styColHeader();
-  ws.getCell("D5").value = "ADICIONES"; ws.getCell("D5").style = styColHeader();
-  ws.getCell("E5").value = "RETIROS"; ws.getCell("E5").style = styColHeader();
-  ws.getCell("F5").value = "COSTO FINAL"; ws.getCell("F5").style = styColHeader();
-  ws.getCell("G5").value = "DEPRECIACIÓN AC."; ws.getCell("G5").style = styColHeader();
-  ws.getCell("H5").value = "VALOR NETO"; ws.getCell("H5").style = styColHeader();
-  ws.getRow(5).height = 28;
+  ws.mergeCells("B3:I3");
+  ws.getCell("B3").value = "Costo y depreciación se pull-via SUMIFS por prefijo PUC sobre la hoja Balance de Prueba. Adiciones/retiros son inputs manuales si la empresa los lleva separados.";
+  ws.getCell("B3").style = stySubBanner();
 
-  const cats = [
-    "Terrenos", "Construcciones y edificaciones",
-    "Maquinaria y equipo", "Equipo de oficina",
-    "Equipo de cómputo y comunicaciones", "Flota y equipo de transporte",
-    "Equipo médico-científico", "Otros activos fijos",
+  const hdrs = ["CATEGORÍA", "PUC", "COSTO INICIAL (SUMIF)", "ADICIONES", "RETIROS", "COSTO FINAL", "DEPR. ACUM. (SUMIF)", "VALOR NETO FISCAL"];
+  hdrs.forEach((h, i) => {
+    const c = String.fromCharCode("B".charCodeAt(0) + i);
+    ws.getCell(`${c}5`).value = h; ws.getCell(`${c}5`).style = styColHeader();
+  });
+  ws.getRow(5).height = 32;
+
+  const balEnd = 6 + d.balance.length - 1;
+  // Wildcard SUMIFS sobre Balance!B (cuenta texto) por prefijo PUC
+  const sumPrefix = (prefix: string) =>
+    `SUMIFS('${SHEET.BALANCE}'!D6:D${balEnd},'${SHEET.BALANCE}'!B6:B${balEnd},"${prefix}*")`;
+
+  // Mapping PUC oficial (Decreto 2650): activos brutos 15xx, depreciación 1592xx
+  const cats: { nombre: string; pucActivo: string; pucDep: string }[] = [
+    { nombre: "Terrenos", pucActivo: "1504", pucDep: "" }, // terrenos no se depreciation
+    { nombre: "Construcciones y edificaciones", pucActivo: "1516", pucDep: "159205" },
+    { nombre: "Maquinaria y equipo", pucActivo: "1520", pucDep: "159210" },
+    { nombre: "Equipo de oficina", pucActivo: "1524", pucDep: "159215" },
+    { nombre: "Equipo de cómputo y comunicaciones", pucActivo: "1528", pucDep: "159220" },
+    { nombre: "Equipo médico-científico", pucActivo: "1532", pucDep: "159225" },
+    { nombre: "Equipo de hoteles y restaurantes", pucActivo: "1536", pucDep: "159230" },
+    { nombre: "Flota y equipo de transporte", pucActivo: "1540", pucDep: "159235" },
+    { nombre: "Equipo de transporte aéreo", pucActivo: "1544", pucDep: "159240" },
+    { nombre: "Equipo de transporte fluvial", pucActivo: "1548", pucDep: "159245" },
+    { nombre: "Otros activos fijos (15xx restante)", pucActivo: "15", pucDep: "1592" },
   ];
+
   cats.forEach((c, i) => {
     const ri = 6 + i;
-    ws.getCell(`B${ri}`).value = c; ws.getCell(`B${ri}`).style = styLabel();
-    ["C", "D", "E"].forEach((col) => {
-      ws.getCell(`${col}${ri}`).value = 0; ws.getCell(`${col}${ri}`).style = styMoneyInput();
-    });
-    ws.getCell(`F${ri}`).value = { formula: `C${ri}+D${ri}-E${ri}` } as ExcelJS.CellFormulaValue;
-    ws.getCell(`F${ri}`).style = styMoneyTotal();
-    ws.getCell(`G${ri}`).value = 0; ws.getCell(`G${ri}`).style = styMoneyInput();
-    ws.getCell(`H${ri}`).value = { formula: `F${ri}-G${ri}` } as ExcelJS.CellFormulaValue;
-    ws.getCell(`H${ri}`).style = styMoneyTotal();
+    ws.getCell(`B${ri}`).value = c.nombre; ws.getCell(`B${ri}`).style = styLabel();
+    ws.getCell(`C${ri}`).value = c.pucActivo;
+    ws.getCell(`C${ri}`).style = { ...styLabel(), alignment: { vertical: "middle", horizontal: "center" }, font: { color: { argb: TRIBAI_INK }, name: "Consolas", size: 10 } };
+    // Costo inicial · SUMIF sobre Balance por prefijo
+    ws.getCell(`D${ri}`).value = { formula: sumPrefix(c.pucActivo) } as ExcelJS.CellFormulaValue;
+    ws.getCell(`D${ri}`).style = styMoney();
+    // Adiciones / Retiros · inputs
+    ws.getCell(`E${ri}`).value = 0; ws.getCell(`E${ri}`).style = styMoneyInput();
+    ws.getCell(`F${ri}`).value = 0; ws.getCell(`F${ri}`).style = styMoneyInput();
+    // Costo final = inicial + adiciones - retiros
+    ws.getCell(`G${ri}`).value = { formula: `D${ri}+E${ri}-F${ri}` } as ExcelJS.CellFormulaValue;
+    ws.getCell(`G${ri}`).style = styMoneyTotal();
+    // Depreciación acumulada · SUMIF si hay prefijo conocido, sino 0
+    if (c.pucDep) {
+      ws.getCell(`H${ri}`).value = { formula: sumPrefix(c.pucDep) } as ExcelJS.CellFormulaValue;
+    } else {
+      ws.getCell(`H${ri}`).value = 0;
+    }
+    ws.getCell(`H${ri}`).style = styMoney();
+    // Valor neto fiscal = costo final - depreciación
+    ws.getCell(`I${ri}`).value = { formula: `G${ri}-H${ri}` } as ExcelJS.CellFormulaValue;
+    ws.getCell(`I${ri}`).style = styMoneyTotal();
   });
+
   const tot = 6 + cats.length;
   ws.getCell(`B${tot}`).value = "TOTAL"; ws.getCell(`B${tot}`).style = stySection();
-  ["C", "D", "E", "F", "G", "H"].forEach((c) => {
+  ws.getCell(`C${tot}`).value = ""; ws.getCell(`C${tot}`).style = stySection();
+  ["D", "E", "F", "G", "H", "I"].forEach((c) => {
     ws.getCell(`${c}${tot}`).value = { formula: `SUM(${c}6:${c}${tot - 1})` } as ExcelJS.CellFormulaValue;
     ws.getCell(`${c}${tot}`).style = styMoneyTotal();
   });
+
+  // Cuadre vs H2 ESF (id 144 TOTAL ACTIVOS sólo si quisiera, pero más útil
+  // contra el total de activos fijos en H2 si se etiquetara). Por ahora,
+  // dejamos solo el total propio.
+  const sC = tot + 2;
+  ws.mergeCells(`B${sC}:I${sC}`);
+  ws.getCell(`B${sC}`).value = "Nota: La columna PUC indica el prefijo SUMIFS sobre Balance. Modificar el Balance recalcula esta hoja.";
+  ws.getCell(`B${sC}`).style = stySection();
 }
 
 // =========================================================================
@@ -1299,7 +1369,11 @@ function addH7Resumen(wb: ExcelJS.Workbook, d: PapelTrabajoRFData) {
 
   ws.getCell(`B${sChk + 2}`).value = "Renta Líquida Gravable R79 (Formulario 110)";
   ws.getCell(`B${sChk + 2}`).style = styLabelBold();
-  ws.getCell(`D${sChk + 2}`).value = { formula: `'${SHEET.FORM110}'!D81` } as ExcelJS.CellFormulaValue;
+  const r79Row = (() => {
+    const idx = (d.renglones ?? []).findIndex((r) => r.numero === 79);
+    return idx >= 0 ? 6 + idx : 6;
+  })();
+  ws.getCell(`D${sChk + 2}`).value = { formula: `'${SHEET.FORM110}'!D${r79Row}` } as ExcelJS.CellFormulaValue;
   ws.getCell(`D${sChk + 2}`).style = styMoney();
 
   ws.getCell(`B${sChk + 3}`).value = "Diferencia (debe ser cercana a 0)";
@@ -1937,6 +2011,11 @@ function addAuditoriaRF(wb: ExcelJS.Workbook, d: PapelTrabajoRFData) {
   ws.getCell("E5").value = "STATUS"; ws.getCell("E5").style = styColHeader();
   ws.getRow(5).height = 24;
 
+  // Lookup dinámico para F-110 (rows según orden de d.renglones)
+  const r110Row = (num: number): number => {
+    const idx = (d.renglones ?? []).findIndex((r) => r.numero === num);
+    return idx >= 0 ? 6 + idx : 6;
+  };
   // Pruebas: ESF (A = P + Pat), totales H7, validaciones del engine
   const pruebas: { nombre: string; esperado: string; obtenido: string }[] = [
     {
@@ -1952,12 +2031,12 @@ function addAuditoriaRF(wb: ExcelJS.Workbook, d: PapelTrabajoRFData) {
     {
       nombre: "F-110 R79 = Σ Renta gravable",
       esperado: `'${SHEET.S_RENTA}'!C10`,
-      obtenido: `'${SHEET.FORM110}'!D81`,
+      obtenido: `'${SHEET.FORM110}'!D${r110Row(79)}`,
     },
     {
       nombre: "F-110 R113 + R114 son excluyentes",
       esperado: "0",
-      obtenido: `MIN('${SHEET.FORM110}'!D115,'${SHEET.FORM110}'!D116)`,
+      obtenido: `MIN('${SHEET.FORM110}'!D${r110Row(113)},'${SHEET.FORM110}'!D${r110Row(114)})`,
     },
   ];
 
@@ -2181,49 +2260,66 @@ function addF110_2516(wb: ExcelJS.Workbook, d: PapelTrabajoRFData) {
   });
   ws.columns = [
     { width: 3 }, { width: 8 }, { width: 55 },
-    { width: 16 }, { width: 16 }, { width: 16 }, { width: 12 }, { width: 3 },
+    { width: 18 }, { width: 18 }, { width: 18 }, { width: 12 }, { width: 3 },
   ];
 
   ws.mergeCells("B2:G2");
-  ws.getCell("B2").value = "CRUCE F-110 ↔ F-2516 H7 · CONCILIACIÓN DE TOTALES";
+  ws.getCell("B2").value = "CRUCE F-110 ↔ F-2516 H7 · CONCILIACIÓN DE TOTALES (FISCAL)";
   ws.getCell("B2").style = styBannerDIAN();
   ws.getRow(2).height = 28;
   ws.mergeCells("B3:G3");
-  ws.getCell("B3").value = "Renglón F-110 vs total equivalente en F-2516 H7 · diferencia debe ser 0";
+  ws.getCell("B3").value = "Compara el valor declarado del F-110 con el total fiscal correspondiente del F-2516 H7 · cero indica cuadre perfecto.";
   ws.getCell("B3").style = stySubBanner();
 
-  const hdrs = ["REN.", "Concepto", "F-110", "F-2516 H7", "Diferencia", "Estado"];
+  const hdrs = ["REN.", "Concepto", "F-110 (declarado)", "F-2516 H7 (fiscal)", "Diferencia", "Estado"];
   hdrs.forEach((h, i) => {
     const c = String.fromCharCode("B".charCodeAt(0) + i);
     ws.getCell(`${c}5`).value = h; ws.getCell(`${c}5`).style = styColHeader();
   });
-  ws.getRow(5).height = 24;
+  ws.getRow(5).height = 28;
 
-  const n = d.numerico;
-  const get = (k: number) => Number(n?.get(k) ?? 0);
+  // Lookup dinámico de filas en F-110 (orden por d.renglones) y en H7
+  // (H7 layout post-fix: row 6=Activos, 7=Pasivos, 8=Patrimonio(A-P), 9=TotalPatrCont,
+  //  10=Ingresos, 11=Costos, 12=Gastos, 13=Renta Líquida)
+  const r110Row = (num: number): number => {
+    const idx = (d.renglones ?? []).findIndex((r) => r.numero === num);
+    return idx >= 0 ? 6 + idx : 6;
+  };
+  const f110 = (num: number) => `'${SHEET.FORM110}'!D${r110Row(num)}`;
+  const h7Fiscal = (r: number) => `'${SHEET.H7}'!D${r}`;
 
-  // Map: renglón F-110 ↔ fila aproximada en H7 (los H7 rows dependen de catalogo)
-  const cruces: { ren: number; concepto: string; valor: number; h7Ref: string }[] = [
-    { ren: 32, concepto: "Total Patrimonio Bruto", valor: get(32), h7Ref: "C6" },
-    { ren: 33, concepto: "Total Pasivos", valor: get(33), h7Ref: "C7" },
-    { ren: 46, concepto: "Patrimonio Líquido", valor: get(46), h7Ref: "C8" },
-    { ren: 58, concepto: "Total ingresos brutos", valor: get(58), h7Ref: "C9" },
-    { ren: 67, concepto: "Total costos y gastos deducibles", valor: get(67), h7Ref: "C10" },
-    { ren: 76, concepto: "Renta líquida ordinaria", valor: get(76), h7Ref: "C11" },
-    { ren: 79, concepto: "Renta líquida gravable", valor: get(79), h7Ref: "C11" },
+  // H7 filas según orden actual de addH7Resumen:
+  const H7_ACTIVOS = 6;
+  const H7_PASIVOS = 7;
+  const H7_PATR_AP = 8;
+  const H7_PATR_CONT = 9;
+  const H7_INGRESOS = 10;
+  const H7_COSTOS = 11;
+  const H7_GASTOS = 12;
+  const H7_RENTA = 13;
+
+  const cruces: { ren: number; concepto: string; h7Ref: string }[] = [
+    { ren: 32, concepto: "Patrimonio Bruto (≈ Total Activos H7)", h7Ref: h7Fiscal(H7_ACTIVOS) },
+    { ren: 33, concepto: "Pasivos (≈ Total Pasivos H7)", h7Ref: h7Fiscal(H7_PASIVOS) },
+    { ren: 46, concepto: "Patrimonio Líquido (≈ Patrimonio A-P H7)", h7Ref: h7Fiscal(H7_PATR_AP) },
+    { ren: 58, concepto: "Total Ingresos Brutos (≈ Total Ingresos H7)", h7Ref: h7Fiscal(H7_INGRESOS) },
+    { ren: 67, concepto: "Total Costos + Gastos Deducibles (≈ H7 Costos + Gastos)", h7Ref: `${h7Fiscal(H7_COSTOS)}+${h7Fiscal(H7_GASTOS)}` },
+    { ren: 72, concepto: "Renta Líquida Ordinaria (≈ Renta Líquida H7)", h7Ref: h7Fiscal(H7_RENTA) },
+    { ren: 79, concepto: "Renta Líquida Gravable (≈ Renta Líquida H7)", h7Ref: h7Fiscal(H7_RENTA) },
+    { ren: 46, concepto: "Patrimonio Contable (alternativo H7 id 246)", h7Ref: h7Fiscal(H7_PATR_CONT) },
   ];
 
   cruces.forEach((c, i) => {
     const ri = 6 + i;
     ws.getCell(`B${ri}`).value = String(c.ren); ws.getCell(`B${ri}`).style = styRenglon();
     ws.getCell(`C${ri}`).value = c.concepto; ws.getCell(`C${ri}`).style = styLabel();
-    ws.getCell(`D${ri}`).value = { formula: `'${SHEET.FORM110}'!D${c.ren - 23}` } as ExcelJS.CellFormulaValue;
+    ws.getCell(`D${ri}`).value = { formula: f110(c.ren) } as ExcelJS.CellFormulaValue;
     ws.getCell(`D${ri}`).style = styMoney();
-    ws.getCell(`E${ri}`).value = { formula: `'${SHEET.H7}'!${c.h7Ref}` } as ExcelJS.CellFormulaValue;
+    ws.getCell(`E${ri}`).value = { formula: c.h7Ref } as ExcelJS.CellFormulaValue;
     ws.getCell(`E${ri}`).style = styMoney();
     ws.getCell(`F${ri}`).value = { formula: `D${ri}-E${ri}` } as ExcelJS.CellFormulaValue;
     ws.getCell(`F${ri}`).style = styMoneyTotal();
-    ws.getCell(`G${ri}`).value = { formula: `IF(ABS(F${ri})<1,"✓ OK","✗ DIF")` } as ExcelJS.CellFormulaValue;
+    ws.getCell(`G${ri}`).value = { formula: `IF(ABS(F${ri})<10000,"✓ OK","⚠ REVISAR")` } as ExcelJS.CellFormulaValue;
     ws.getCell(`G${ri}`).style = { ...styLabel(), alignment: { vertical: "middle", horizontal: "center" }, font: { bold: true, color: { argb: DIAN_BLUE_DEEP }, size: 10 } };
   });
 }
@@ -2238,7 +2334,7 @@ function addF110_Conciliacion(wb: ExcelJS.Workbook, d: PapelTrabajoRFData) {
   });
   ws.columns = [
     { width: 3 }, { width: 8 }, { width: 50 },
-    { width: 16 }, { width: 16 }, { width: 16 }, { width: 16 }, { width: 3 },
+    { width: 18 }, { width: 18 }, { width: 18 }, { width: 16 }, { width: 3 },
   ];
 
   ws.mergeCells("B2:G2");
@@ -2246,47 +2342,64 @@ function addF110_Conciliacion(wb: ExcelJS.Workbook, d: PapelTrabajoRFData) {
   ws.getCell("B2").style = styBannerDIAN();
   ws.getRow(2).height = 28;
   ws.mergeCells("B3:G3");
-  ws.getCell("B3").value = "Renglón F-110 · contable (Σ desde Balance) vs fiscal (valor declarado) · diferencias explicadas";
+  ws.getCell("B3").value = "Contable: referencia H2/H3 columna D (Val1). Fiscal: referencia el renglón del F-110 declarado. Modificar el Balance recalcula esta hoja en vivo.";
   ws.getCell("B3").style = stySubBanner();
 
-  const hdrs = ["REN.", "Concepto", "Contable", "Fiscal F-110", "Diferencia", "Tipo"];
+  const hdrs = ["REN.", "Concepto", "Contable (H2/H3)", "Fiscal F-110", "Diferencia (F − C)", "Tipo"];
   hdrs.forEach((h, i) => {
     const c = String.fromCharCode("B".charCodeAt(0) + i);
     ws.getCell(`${c}5`).value = h; ws.getCell(`${c}5`).style = styColHeader();
   });
-  ws.getRow(5).height = 24;
+  ws.getRow(5).height = 28;
 
-  const n = d.numerico;
-  const get = (k: number) => Number(n?.get(k) ?? 0);
+  // Lookups dinámicos
+  const r110Row = (num: number): number => {
+    const idx = (d.renglones ?? []).findIndex((r) => r.numero === num);
+    return idx >= 0 ? 6 + idx : 6;
+  };
+  const h2Row = (idTarget: number): number => {
+    const idx = d.h2Catalogo.findIndex((r) => r.id === idTarget);
+    return idx >= 0 ? 6 + idx : 6;
+  };
+  const h3Row = (idTarget: number): number => {
+    const idx = d.h3Catalogo.findIndex((r) => r.id === idTarget);
+    return idx >= 0 ? 6 + idx : 6;
+  };
 
-  const partidas: { ren: number; concepto: string }[] = [
-    { ren: 32, concepto: "Patrimonio Bruto" },
-    { ren: 33, concepto: "Pasivos" },
-    { ren: 46, concepto: "Patrimonio Líquido" },
-    { ren: 47, concepto: "Ingresos brutos operacionales" },
-    { ren: 48, concepto: "Ingresos brutos no operacionales" },
-    { ren: 49, concepto: "Intereses y rendimientos financieros" },
-    { ren: 58, concepto: "Total ingresos brutos" },
-    { ren: 59, concepto: "Devoluciones, rebajas, descuentos en ventas" },
-    { ren: 64, concepto: "Costo de ventas y de servicios" },
-    { ren: 67, concepto: "Total costos y deducciones" },
-    { ren: 72, concepto: "Renta líquida del ejercicio" },
-    { ren: 76, concepto: "Renta líquida ordinaria" },
-    { ren: 79, concepto: "Renta líquida gravable" },
+  // Partidas: cada una mapea F-110 ren ↔ contable (H2/H3 D col)
+  const partidas: { ren: number; concepto: string; contableRef: string }[] = [
+    { ren: 32, concepto: "Patrimonio Bruto / Total Activos", contableRef: `'${SHEET.H2}'!D${h2Row(144)}` },
+    { ren: 33, concepto: "Pasivos / Total Pasivos", contableRef: `'${SHEET.H2}'!D${h2Row(205)}` },
+    { ren: 46, concepto: "Patrimonio Líquido (A − P)", contableRef: `'${SHEET.H2}'!D${h2Row(206)}` },
+    { ren: 47, concepto: "Ingresos Operacionales / Total Ingresos", contableRef: `'${SHEET.H3}'!D${h3Row(123)}` },
+    { ren: 58, concepto: "Total Ingresos Brutos", contableRef: `'${SHEET.H3}'!D${h3Row(123)}` },
+    { ren: 64, concepto: "Costo de ventas / Total Costos", contableRef: `'${SHEET.H3}'!D${h3Row(186)}` },
+    { ren: 67, concepto: "Total Costos + Gastos Deducibles", contableRef: `'${SHEET.H3}'!D${h3Row(186)}+'${SHEET.H3}'!D${h3Row(342)}` },
+    { ren: 72, concepto: "Renta Líquida del Ejercicio", contableRef: `'${SHEET.H3}'!D${h3Row(460)}` },
+    { ren: 79, concepto: "Renta Líquida Gravable", contableRef: `'${SHEET.H3}'!D${h3Row(460)}` },
   ];
 
   partidas.forEach((p, i) => {
     const ri = 6 + i;
-    const valFiscal = get(p.ren);
     ws.getCell(`B${ri}`).value = String(p.ren); ws.getCell(`B${ri}`).style = styRenglon();
     ws.getCell(`C${ri}`).value = p.concepto; ws.getCell(`C${ri}`).style = styLabel();
-    ws.getCell(`D${ri}`).value = 0; ws.getCell(`D${ri}`).style = styMoneyInput();
-    ws.getCell(`E${ri}`).value = valFiscal; ws.getCell(`E${ri}`).style = styMoney();
+    ws.getCell(`D${ri}`).value = { formula: p.contableRef } as ExcelJS.CellFormulaValue;
+    ws.getCell(`D${ri}`).style = styMoney();
+    ws.getCell(`E${ri}`).value = { formula: `'${SHEET.FORM110}'!D${r110Row(p.ren)}` } as ExcelJS.CellFormulaValue;
+    ws.getCell(`E${ri}`).style = styMoney();
     ws.getCell(`F${ri}`).value = { formula: `E${ri}-D${ri}` } as ExcelJS.CellFormulaValue;
     ws.getCell(`F${ri}`).style = styMoneyTotal();
-    ws.getCell(`G${ri}`).value = { formula: `IF(ABS(F${ri})<1,"·",IF(F${ri}>0,"Permanente +","Permanente −"))` } as ExcelJS.CellFormulaValue;
+    ws.getCell(`G${ri}`).value = { formula: `IF(ABS(F${ri})<10000,"· cuadra",IF(F${ri}>0,"Δ Permanente +","Δ Permanente −"))` } as ExcelJS.CellFormulaValue;
     ws.getCell(`G${ri}`).style = { ...styLabel(), alignment: { vertical: "middle", horizontal: "center" } };
   });
+
+  // Suma de diferencias permanentes para análisis
+  const sR = 6 + partidas.length + 1;
+  ws.mergeCells(`B${sR}:E${sR}`);
+  ws.getCell(`B${sR}`).value = "Suma de diferencias (informativo · debe verse explicada en Conc. Utilidades)";
+  ws.getCell(`B${sR}`).style = stySection();
+  ws.getCell(`F${sR}`).value = { formula: `SUM(F6:F${6 + partidas.length - 1})` } as ExcelJS.CellFormulaValue;
+  ws.getCell(`F${sR}`).style = styMoneyTotal();
 }
 
 // =========================================================================
