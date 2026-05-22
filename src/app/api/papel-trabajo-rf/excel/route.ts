@@ -819,16 +819,37 @@ function addH2ESF(wb: ExcelJS.Workbook, d: PapelTrabajoRFData) {
   ws.getRow(5).height = 28;
 
   const sumaRowEnd = 6 + d.balance.length - 1; // última fila de datos en Sumaria
+
+  // Para los renglones "TOTAL X" del catálogo que NO están marcados con
+  // esTotal=true (id 144, 205, 206, 246), calculamos su row de referencia
+  // sumando todos los esSumif anteriores hasta el último header nivel 1.
+  const sumEsSumifDesdeUltimoNivel1 = (
+    idxActual: number,
+    col: string,
+  ): string | null => {
+    const refs: number[] = [];
+    for (let j = idxActual - 1; j >= 0; j--) {
+      if (d.h2Catalogo[j].nivel === 1) break;
+      if (d.h2Catalogo[j].esSumif) refs.unshift(j);
+    }
+    if (refs.length === 0) return null;
+    // Compactamos a rangos contiguos cuando son consecutivos
+    return refs.map((idx) => `${col}${6 + idx}`).join("+");
+  };
+
+  const esTotalPorNombre = (concepto: string): boolean =>
+    /^\s*TOTAL\s+/i.test(concepto);
+
   d.h2Catalogo.forEach((r, i) => {
     const ri = 6 + i;
     const isNivel1 = r.nivel === 1;
-    const isNivel2 = r.nivel === 2 && r.esTotal;
+    const isTotalHdr = r.nivel === 2 && (r.esTotal || esTotalPorNombre(r.concepto));
     ws.getCell(`B${ri}`).value = String(r.id);
     ws.getCell(`B${ri}`).style = styRenglon();
     ws.getCell(`C${ri}`).value = `${"  ".repeat(r.nivel - 1)}${r.concepto}`;
-    ws.getCell(`C${ri}`).style = isNivel1 ? styNivel1() : isNivel2 ? styNivel2() : styLabel();
+    ws.getCell(`C${ri}`).style = isNivel1 ? styNivel1() : isTotalHdr ? styNivel2() : styLabel();
+
     if (r.esSumif) {
-      // SUMIFS sobre Hoja Sumaria col G (saldo fiscal absoluto) WHERE col H = r.id
       ws.getCell(`D${ri}`).value = {
         formula: `SUMIFS('${SHEET.SUMARIA}'!G6:G${sumaRowEnd},'${SHEET.SUMARIA}'!H6:H${sumaRowEnd},${r.id})`,
       } as ExcelJS.CellFormulaValue;
@@ -839,23 +860,48 @@ function addH2ESF(wb: ExcelJS.Workbook, d: PapelTrabajoRFData) {
       ws.getCell(`H${ri}`).value = { formula: `ABS(D${ri})+E${ri}-F${ri}+G${ri}` } as ExcelJS.CellFormulaValue;
       ws.getCell(`H${ri}`).style = styMoneyTotal();
     } else if (r.esTotal) {
-      // Total = suma de hijos (renglones siguientes hasta el próximo padre con nivel <= )
-      // Simplificación: dejar fórmula vacía o referenciar suma del bloque
+      // Total marcado en catálogo = suma de hijos directos
       const hijos = obtenerHijos(d.h2Catalogo, i);
       if (hijos.length) {
-        const refs = hijos.map((idx) => `H${6 + idx}`).join("+");
-        ws.getCell(`H${ri}`).value = { formula: refs } as ExcelJS.CellFormulaValue;
+        const refsH = hijos.map((idx) => `H${6 + idx}`).join("+");
+        const refsD = hijos.map((idx) => `D${6 + idx}`).join("+");
+        ws.getCell(`H${ri}`).value = { formula: refsH } as ExcelJS.CellFormulaValue;
         ws.getCell(`H${ri}`).style = styMoneyTotal();
-        // También contable como suma
-        const refsC = hijos.map((idx) => `D${6 + idx}`).join("+");
-        ws.getCell(`D${ri}`).value = { formula: refsC } as ExcelJS.CellFormulaValue;
+        ws.getCell(`D${ri}`).value = { formula: refsD } as ExcelJS.CellFormulaValue;
         ws.getCell(`D${ri}`).style = { ...styMoney(), font: { bold: true, color: { argb: TRIBAI_INK }, size: 10 } };
       }
+    } else if (isTotalHdr) {
+      // Header "TOTAL X" (nivel 2 sin esTotal en catálogo): sumamos todas las
+      // hojas esSumif desde el último header de sección hasta esta fila.
+      const refD = sumEsSumifDesdeUltimoNivel1(i, "D");
+      const refH = sumEsSumifDesdeUltimoNivel1(i, "H");
+      if (refD) {
+        ws.getCell(`D${ri}`).value = { formula: refD } as ExcelJS.CellFormulaValue;
+        ws.getCell(`D${ri}`).style = styMoneyTotal();
+      }
+      if (refH) {
+        ws.getCell(`H${ri}`).value = { formula: refH } as ExcelJS.CellFormulaValue;
+        ws.getCell(`H${ri}`).style = styMoneyTotal();
+      }
     } else {
-      // categoría sin sumar
       ws.getCell(`D${ri}`).style = styLabel();
     }
   });
+
+  // Caso especial · "PATRIMONIO (ACTIVOS - PASIVOS)" id=206
+  const idxPat = d.h2Catalogo.findIndex((r) => r.id === 206);
+  const idxTotA = d.h2Catalogo.findIndex((r) => r.id === 144);
+  const idxTotP = d.h2Catalogo.findIndex((r) => r.id === 205);
+  if (idxPat >= 0 && idxTotA >= 0 && idxTotP >= 0) {
+    ws.getCell(`D${6 + idxPat}`).value = {
+      formula: `D${6 + idxTotA}-D${6 + idxTotP}`,
+    } as ExcelJS.CellFormulaValue;
+    ws.getCell(`D${6 + idxPat}`).style = styMoneyTotal();
+    ws.getCell(`H${6 + idxPat}`).value = {
+      formula: `H${6 + idxTotA}-H${6 + idxTotP}`,
+    } as ExcelJS.CellFormulaValue;
+    ws.getCell(`H${6 + idxPat}`).style = styMoneyTotal();
+  }
 }
 
 // Helper: índices de hijos directos de un renglón total
@@ -907,13 +953,29 @@ function addH3ERI(wb: ExcelJS.Workbook, d: PapelTrabajoRFData) {
   ws.getRow(5).height = 28;
 
   const sumaEnd = 6 + d.balance.length - 1;
+
+  // Helper: suma de esSumif desde el último header nivel 1 hasta esta fila.
+  const sumDesdeUltimoNivel1H3 = (idxActual: number, col: string): string | null => {
+    const refs: number[] = [];
+    for (let j = idxActual - 1; j >= 0; j--) {
+      if (d.h3Catalogo[j].nivel === 1) break;
+      if (d.h3Catalogo[j].esSumif) refs.unshift(j);
+    }
+    if (refs.length === 0) return null;
+    return refs.map((idx) => `${col}${6 + idx}`).join("+");
+  };
+
+  const esTotalPorNombreH3 = (concepto: string): boolean =>
+    /^\s*TOTAL\s+/i.test(concepto);
+
   d.h3Catalogo.forEach((r, i) => {
     const ri = 6 + i;
     ws.getCell(`B${ri}`).value = String(r.id); ws.getCell(`B${ri}`).style = styRenglon();
     const isN1 = r.nivel === 1;
-    const isN2T = r.nivel === 2 && r.esTotal;
+    const isTotalHdr = r.nivel === 2 && (r.esTotal || esTotalPorNombreH3(r.concepto));
     ws.getCell(`C${ri}`).value = `${"  ".repeat(r.nivel - 1)}${r.concepto}`;
-    ws.getCell(`C${ri}`).style = isN1 ? styNivel1() : isN2T ? styNivel2() : styLabel();
+    ws.getCell(`C${ri}`).style = isN1 ? styNivel1() : isTotalHdr ? styNivel2() : styLabel();
+
     if (r.esSumif) {
       ws.getCell(`D${ri}`).value = {
         formula: `SUMIFS('${SHEET.SUMARIA}'!G6:G${sumaEnd},'${SHEET.SUMARIA}'!I6:I${sumaEnd},${r.id})`,
@@ -924,7 +986,6 @@ function addH3ERI(wb: ExcelJS.Workbook, d: PapelTrabajoRFData) {
       ws.getCell(`G${ri}`).value = 0; ws.getCell(`G${ri}`).style = styMoneyInput();
       ws.getCell(`H${ri}`).value = { formula: `ABS(D${ri})+E${ri}-F${ri}+G${ri}` } as ExcelJS.CellFormulaValue;
       ws.getCell(`H${ri}`).style = styMoneyTotal();
-      // RL inputs (Val6-12 simplificado a 4 columnas)
       ["I", "J", "K", "L"].forEach((col) => {
         ws.getCell(`${col}${ri}`).value = 0;
         ws.getCell(`${col}${ri}`).style = styMoneyInput();
@@ -939,10 +1000,37 @@ function addH3ERI(wb: ExcelJS.Workbook, d: PapelTrabajoRFData) {
         ws.getCell(`H${ri}`).value = { formula: refsH } as ExcelJS.CellFormulaValue;
         ws.getCell(`H${ri}`).style = styMoneyTotal();
       }
+    } else if (isTotalHdr) {
+      const refD = sumDesdeUltimoNivel1H3(i, "D");
+      const refH = sumDesdeUltimoNivel1H3(i, "H");
+      if (refD) {
+        ws.getCell(`D${ri}`).value = { formula: refD } as ExcelJS.CellFormulaValue;
+        ws.getCell(`D${ri}`).style = styMoneyTotal();
+      }
+      if (refH) {
+        ws.getCell(`H${ri}`).value = { formula: refH } as ExcelJS.CellFormulaValue;
+        ws.getCell(`H${ri}`).style = styMoneyTotal();
+      }
     } else {
       ws.getCell(`D${ri}`).style = styLabel();
     }
   });
+
+  // RENTA LÍQUIDA ORDINARIA DEL EJERCICIO (id 460) = Ingresos - Costos - Gastos
+  const idxRL = d.h3Catalogo.findIndex((r) => r.id === 460);
+  const idxIng = d.h3Catalogo.findIndex((r) => r.id === 123);
+  const idxCos = d.h3Catalogo.findIndex((r) => r.id === 186);
+  const idxGas = d.h3Catalogo.findIndex((r) => r.id === 342);
+  if (idxRL >= 0 && idxIng >= 0 && idxCos >= 0 && idxGas >= 0) {
+    ws.getCell(`D${6 + idxRL}`).value = {
+      formula: `D${6 + idxIng}-D${6 + idxCos}-D${6 + idxGas}`,
+    } as ExcelJS.CellFormulaValue;
+    ws.getCell(`D${6 + idxRL}`).style = styMoneyTotal();
+    ws.getCell(`H${6 + idxRL}`).value = {
+      formula: `H${6 + idxIng}-H${6 + idxCos}-H${6 + idxGas}`,
+    } as ExcelJS.CellFormulaValue;
+    ws.getCell(`H${6 + idxRL}`).style = styMoneyTotal();
+  }
 }
 
 // =========================================================================
@@ -1105,7 +1193,7 @@ function addH6ActivosFijos(wb: ExcelJS.Workbook, d: PapelTrabajoRFData) {
 }
 
 // =========================================================================
-// HOJA 12 · F-2516 H7 RESUMEN ESF-ERI
+// HOJA 12 · F-2516 H7 RESUMEN ESF-ERI · totalmente formulado contra H2/H3
 // =========================================================================
 function addH7Resumen(wb: ExcelJS.Workbook, d: PapelTrabajoRFData) {
   const ws = wb.addWorksheet(SHEET.H7, {
@@ -1120,32 +1208,106 @@ function addH7Resumen(wb: ExcelJS.Workbook, d: PapelTrabajoRFData) {
   ws.getRow(2).height = 28;
 
   ws.mergeCells("B3:E3");
-  ws.getCell("B3").value = "Totales clave referenciados desde H2 (patrimonial) y H3 (resultados)";
+  ws.getCell("B3").value = "Cifras live · cada celda referencia H2 (patrimonial) o H3 (renta líquida). Modificar H2/H3 actualiza aquí.";
   ws.getCell("B3").style = stySubBanner();
 
   ws.getCell("B5").value = "CONCEPTO"; ws.getCell("B5").style = styColHeader();
   ws.getCell("C5").value = "VALOR CONTABLE"; ws.getCell("C5").style = styColHeader();
   ws.getCell("D5").value = "VALOR FISCAL"; ws.getCell("D5").style = styColHeader();
-  ws.getCell("E5").value = "DIFERENCIA"; ws.getCell("E5").style = styColHeader();
+  ws.getCell("E5").value = "VARIACIÓN (F − C)"; ws.getCell("E5").style = styColHeader();
   ws.getRow(5).height = 28;
 
-  const filas: [string, string][] = [
-    ["Activos", `'${SHEET.H2}'!H6`], // renglón ACTIVOS (id 10) en H2
-    ["Pasivos", `'${SHEET.H2}'!H100`],
-    ["Patrimonio", `'${SHEET.H2}'!H180`],
-    ["Total ingresos", `'${SHEET.H3}'!H6`],
-    ["Total costos y deducciones", `'${SHEET.H3}'!H200`],
-    ["Renta líquida", `'${SHEET.H3}'!H400`],
+  // Helpers: el idx en el catálogo mapea a row = 6 + idx en la worksheet.
+  const h2Row = (idTarget: number): number => {
+    const idx = d.h2Catalogo.findIndex((r) => r.id === idTarget);
+    return idx >= 0 ? 6 + idx : 6;
+  };
+  const h3Row = (idTarget: number): number => {
+    const idx = d.h3Catalogo.findIndex((r) => r.id === idTarget);
+    return idx >= 0 ? 6 + idx : 6;
+  };
+
+  // Columnas en H2/H3: D=Contable (Val1), H=Fiscal (Val5)
+  const filas: { concepto: string; contable: string; fiscal: string }[] = [
+    // Patrimonio · H2 totales
+    {
+      concepto: "Total Activos (H2 id 144)",
+      contable: `'${SHEET.H2}'!D${h2Row(144)}`,
+      fiscal: `'${SHEET.H2}'!H${h2Row(144)}`,
+    },
+    {
+      concepto: "Total Pasivos (H2 id 205)",
+      contable: `'${SHEET.H2}'!D${h2Row(205)}`,
+      fiscal: `'${SHEET.H2}'!H${h2Row(205)}`,
+    },
+    {
+      concepto: "Patrimonio = Activos − Pasivos (H2 id 206)",
+      contable: `'${SHEET.H2}'!D${h2Row(206)}`,
+      fiscal: `'${SHEET.H2}'!H${h2Row(206)}`,
+    },
+    {
+      concepto: "Total Patrimonio Contable (H2 id 246)",
+      contable: `'${SHEET.H2}'!D${h2Row(246)}`,
+      fiscal: `'${SHEET.H2}'!H${h2Row(246)}`,
+    },
+    // Renta · H3 totales
+    {
+      concepto: "Total Ingresos (H3 id 123)",
+      contable: `'${SHEET.H3}'!D${h3Row(123)}`,
+      fiscal: `'${SHEET.H3}'!H${h3Row(123)}`,
+    },
+    {
+      concepto: "Total Costos (H3 id 186)",
+      contable: `'${SHEET.H3}'!D${h3Row(186)}`,
+      fiscal: `'${SHEET.H3}'!H${h3Row(186)}`,
+    },
+    {
+      concepto: "Total Gastos (H3 id 342)",
+      contable: `'${SHEET.H3}'!D${h3Row(342)}`,
+      fiscal: `'${SHEET.H3}'!H${h3Row(342)}`,
+    },
+    {
+      concepto: "Renta Líquida Ordinaria del Ejercicio (H3 id 460)",
+      contable: `'${SHEET.H3}'!D${h3Row(460)}`,
+      fiscal: `'${SHEET.H3}'!H${h3Row(460)}`,
+    },
   ];
+
   filas.forEach((f, i) => {
     const ri = 6 + i;
-    ws.getCell(`B${ri}`).value = f[0]; ws.getCell(`B${ri}`).style = styLabelBold();
-    // Las celdas son sólo referenciales; los datos contables exactos provienen de H2/H3 según renglón
-    ws.getCell(`C${ri}`).value = 0; ws.getCell(`C${ri}`).style = styMoneyInput();
-    ws.getCell(`D${ri}`).value = 0; ws.getCell(`D${ri}`).style = styMoneyInput();
+    ws.getCell(`B${ri}`).value = f.concepto;
+    ws.getCell(`B${ri}`).style = styLabelBold();
+    ws.getCell(`C${ri}`).value = { formula: f.contable } as ExcelJS.CellFormulaValue;
+    ws.getCell(`C${ri}`).style = styMoney();
+    ws.getCell(`D${ri}`).value = { formula: f.fiscal } as ExcelJS.CellFormulaValue;
+    ws.getCell(`D${ri}`).style = styMoney();
     ws.getCell(`E${ri}`).value = { formula: `D${ri}-C${ri}` } as ExcelJS.CellFormulaValue;
     ws.getCell(`E${ri}`).style = styMoneyTotal();
   });
+
+  // Cuadre rápido · firma RF puede revisar acá la consistencia ESF vs ERI
+  const sChk = 6 + filas.length + 2;
+  ws.mergeCells(`B${sChk}:E${sChk}`);
+  ws.getCell(`B${sChk}`).value = "CUADRE · Renta Líquida fiscal debería coincidir con R79 del F-110";
+  ws.getCell(`B${sChk}`).style = stySection();
+  ws.getRow(sChk).height = 22;
+
+  ws.getCell(`B${sChk + 1}`).value = "Renta Líquida fiscal (H7 fila 13)";
+  ws.getCell(`B${sChk + 1}`).style = styLabelBold();
+  ws.getCell(`D${sChk + 1}`).value = { formula: `D${6 + filas.length - 1}` } as ExcelJS.CellFormulaValue;
+  ws.getCell(`D${sChk + 1}`).style = styMoneyTotal();
+
+  ws.getCell(`B${sChk + 2}`).value = "Renta Líquida Gravable R79 (Formulario 110)";
+  ws.getCell(`B${sChk + 2}`).style = styLabelBold();
+  ws.getCell(`D${sChk + 2}`).value = { formula: `'${SHEET.FORM110}'!D81` } as ExcelJS.CellFormulaValue;
+  ws.getCell(`D${sChk + 2}`).style = styMoney();
+
+  ws.getCell(`B${sChk + 3}`).value = "Diferencia (debe ser cercana a 0)";
+  ws.getCell(`B${sChk + 3}`).style = styLabelBold();
+  ws.getCell(`D${sChk + 3}`).value = { formula: `D${sChk + 1}-D${sChk + 2}` } as ExcelJS.CellFormulaValue;
+  ws.getCell(`D${sChk + 3}`).style = styMoneyTotal();
+  ws.getCell(`E${sChk + 3}`).value = { formula: `IF(ABS(D${sChk + 3})<10000,"✓ OK","⚠ REVISAR")` } as ExcelJS.CellFormulaValue;
+  ws.getCell(`E${sChk + 3}`).style = { ...styLabel(), alignment: { vertical: "middle", horizontal: "center" }, font: { bold: true, color: { argb: DIAN_BLUE_DEEP }, size: 10 } };
 }
 
 // =========================================================================
