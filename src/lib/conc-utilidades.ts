@@ -23,6 +23,7 @@ type SC = SupabaseClient<Database>;
 
 type DeclMin = {
   id: string;
+  ano_gravable?: number | null;
   utilidad_contable?: number | string | null;
   perdida_contable?: number | string | null;
   ica_como_descuento?: boolean | null;
@@ -38,7 +39,6 @@ type DeclMin = {
   dc_cartera_360_mas?: number | string | null;
   dc_saldo_contable?: number | string | null;
   trm_final?: number | string | null;
-  tasa_interes_presuntivo?: number | string | null;
 };
 
 const num = (v: number | string | null | undefined): number =>
@@ -118,6 +118,7 @@ async function calcularContablesPyG(supabase: SC, declId: string) {
 async function calcularPartidasAuto(
   supabase: SC,
   declaracion: DeclMin,
+  tasaInteresPresuntivo: number,
 ): Promise<PartidaConc[]> {
   const declId = declaracion.id;
   const partidas: PartidaConc[] = [];
@@ -267,7 +268,9 @@ async function calcularPartidasAuto(
   }
 
   // 7. Interés presuntivo socios · permanente · suma (Art. 35 E.T.)
-  const tasaIp = num(declaracion.tasa_interes_presuntivo);
+  //    La tasa la fija la DIAN por año (parametros_anuales.tasa_interes_presuntivo),
+  //    el loader la trae y la pasa como argumento.
+  const tasaIp = tasaInteresPresuntivo;
   const totalIp = (ipRes.data ?? []).reduce((s, p) => {
     const presunto = Number(p.saldo_promedio) * tasaIp * (Number(p.dias) / 360);
     return s + Math.max(0, presunto - Number(p.interes_registrado));
@@ -390,9 +393,22 @@ export async function loadConcUtilidades(
   declaracion: DeclMin,
   valoresF110: Map<number, number>,
 ): Promise<ConcUtilidadesInput> {
+  // Tasa de interés presuntivo del Art. 35 E.T. · la DIAN la fija anual
+  // y vive en parametros_anuales (codigo='tasa_interes_presuntivo').
+  let tasaInteresPresuntivo = 0;
+  if (declaracion.ano_gravable != null) {
+    const { data: tasaRow } = await supabase
+      .from("parametros_anuales")
+      .select("valor")
+      .eq("ano_gravable", declaracion.ano_gravable)
+      .eq("codigo", "tasa_interes_presuntivo")
+      .maybeSingle();
+    tasaInteresPresuntivo = tasaRow ? Number(tasaRow.valor) : 0;
+  }
+
   const [contables, partidasAuto, partidasManuales] = await Promise.all([
     calcularContablesPyG(supabase, declaracion.id),
-    calcularPartidasAuto(supabase, declaracion),
+    calcularPartidasAuto(supabase, declaracion, tasaInteresPresuntivo),
     calcularPartidasManuales(supabase, declaracion.id),
   ]);
 
